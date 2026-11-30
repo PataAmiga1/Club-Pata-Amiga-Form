@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { revisarPlazosDeReintegro } from "@/lib/plazos-reintegro";
+import { revisarPlazosDeReintegro, revisarRespuestasDe72Horas } from "@/lib/plazos-reintegro";
 import { pedirTestimoniosAutomaticos } from "@/lib/testimonios";
 
 /**
@@ -12,6 +12,9 @@ import { pedirTestimoniosAutomaticos } from "@/lib/testimonios";
  * `staging` (ver memoria «La trampa del merge a main»). Entrada sugerida:
  * `{"path": "/api/cron/plazos-reintegro", "schedule": "0 16 * * 1-5"}`
  * (10:00 hora de México, días hábiles).
+ *
+ * También avisa de los reintegros del $159 sin resolución después de 72 horas
+ * (30-nov-2026). Solo avisa: en el $159 no hay mes gratis.
  *
  * También pide los testimonios de reintegros pagados (casos de éxito,
  * 13-oct-2026, `src/lib/testimonios.ts`). Va aquí y no en un cron propio para
@@ -36,15 +39,17 @@ export async function GET(request: Request) {
   }
 
   const admin = createAdminClient();
-  const [plazos, testimonios] = await Promise.allSettled([
+  const [plazos, respuestas, testimonios] = await Promise.allSettled([
     revisarPlazosDeReintegro(admin),
+    revisarRespuestasDe72Horas(admin),
     pedirTestimoniosAutomaticos(admin),
   ]);
   const valor = <T,>(r: PromiseSettledResult<T>) =>
     r.status === "fulfilled" ? r.value : { error: String(r.reason) };
   return NextResponse.json({
-    ok: plazos.status === "fulfilled" && testimonios.status === "fulfilled",
+    ok: [plazos, respuestas, testimonios].every((r) => r.status === "fulfilled"),
     ...valor(plazos),
+    respuestas72h: valor(respuestas),
     testimonios: valor(testimonios),
   });
 }

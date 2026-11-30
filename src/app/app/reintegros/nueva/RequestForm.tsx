@@ -24,6 +24,7 @@ import {
 } from "@/lib/reimbursement-docs";
 import { formatMxn } from "@/lib/format";
 import { hoyEnMexico } from "@/lib/zona-horaria";
+import { avisarYSalir } from "@/lib/avisos-confiables";
 import { notifyReimbursementSubmitted } from "./actions";
 
 export type EligiblePet = {
@@ -175,10 +176,12 @@ export function RequestForm({
       setLoading(false);
       return;
     }
-    // Aviso al comité (no bloquea la navegación si falla)
-    notifyReimbursementSubmitted().catch(() => {});
-    // De regreso a la lista, con confirmación
-    window.location.assign("/app/reintegros?enviada=1");
+    // El aviso al comité se espera ANTES de cambiar de página: si no, el
+    // navegador puede cancelarlo al salir (R-0004). Después, de regreso a la
+    // lista con confirmación, aunque el aviso falle.
+    await avisarYSalir(notifyReimbursementSubmitted, () =>
+      window.location.assign("/app/reintegros?enviada=1"),
+    );
   }
 
   return (
