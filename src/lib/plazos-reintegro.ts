@@ -3,6 +3,7 @@ import { notifyTeam } from "@/lib/alerts";
 import { diaEnMexico, hoyEnMexico } from "@/lib/zona-horaria";
 import { formatDateEs } from "@/lib/dates";
 import { RUBRO_LABEL, esRubro599 } from "@/lib/reintegros-599";
+import { ESTADOS_SIN_RESOLVER, vencidasDe72Horas } from "@/lib/plazos-72h";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -66,4 +67,45 @@ export async function revisarPlazosDeReintegro(
   );
 
   return { vencidas: vencidas.length };
+}
+
+/**
+ * Reintegros del $159 sin resolución después de 72 horas (R-0004: nadie se
+ * enteró). Avisa en CADA corrida del cron hasta que se resuelvan.
+ *
+ * ⚠ No marca `sla_breached_at` a propósito: esa marca habilita el botón de mes
+ * gratis, que es una promesa solo del $599.
+ */
+export async function revisarRespuestasDe72Horas(
+  admin: Admin,
+  ahora: Date = new Date(),
+): Promise<{ sinRespuesta: number; avisoEnviado: boolean }> {
+  const { data, error } = await admin
+    .from("reimbursements")
+    .select("folio, amount_requested, status, created_at, due_business_date, pets(name)")
+    .is("due_business_date", null)
+    .in("status", [...ESTADOS_SIN_RESOLVER])
+    .order("created_at", { ascending: true });
+  // Sin esto, una consulta fallida se vería igual que «no hay vencidas».
+  if (error) throw new Error(error.message);
+
+  const vencidas = vencidasDe72Horas(data ?? [], ahora);
+  if (vencidas.length === 0) return { sinRespuesta: 0, avisoEnviado: false };
+
+  const filas = vencidas
+    .map((v) => {
+      const pet = (Array.isArray(v.pets) ? v.pets[0] : v.pets) as { name?: string } | null;
+      return `<li><strong>${v.folio}</strong> · ${pet?.name ?? "peludo"} · $${Number(v.amount_requested).toLocaleString("es-MX")} MXN · entró el ${formatDateEs(diaEnMexico(new Date(v.created_at)))}</li>`;
+    })
+    .join("");
+
+  const avisoEnviado = await notifyTeam(
+    "notify_reimbursements",
+    `⏰ ${vencidas.length} reintegro(s) sin respuesta después de 72 horas`,
+    `<h2 style="color:#C22A56">Se venció el compromiso de respuesta</h2>
+     <ul>${filas}</ul>
+     <p>Revísalos en el panel → Reintegros. Este aviso se repite de lunes a viernes hasta que tengan resolución.</p>`,
+  );
+
+  return { sinRespuesta: vencidas.length, avisoEnviado };
 }
