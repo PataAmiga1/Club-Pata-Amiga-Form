@@ -17,6 +17,7 @@
  * (`process.env[nombre]`) llegaría vacío al navegador.
  */
 import { leerConsentimiento } from "@/lib/consentimiento";
+import { encolarEventoGA4 } from "@/lib/medicion/cola-gtag";
 
 export const GA4_ID = process.env.NEXT_PUBLIC_GA4_ID ?? "";
 export const META_PIXEL_ID = process.env.NEXT_PUBLIC_META_PIXEL_ID ?? "";
@@ -110,10 +111,12 @@ function medicionPermitida(): boolean {
 // el evento no llegaba a dataLayer). `gtag` no es más que
 // `dataLayer.push(arguments)`, así que empujar directo funciona igual y
 // GA4 procesa la cola cuando termina de cargar.
+//
+// OJO: tiene que ser un objeto `arguments`, NO un arreglo. Hasta el 1-dic-2026
+// aquí se empujaba `["event", …]` y gtag.js lo ignoraba: cero begin_checkout,
+// purchase y sign_up en GA4 del 3 al 30-nov. Ver `src/lib/medicion/cola-gtag.ts`.
 function enviarGA4(evento: string, parametros: Record<string, unknown>) {
-  if (!GA4_ID) return;
-  window.dataLayer = window.dataLayer || [];
-  window.dataLayer.push(["event", evento, parametros]);
+  encolarEventoGA4(window, GA4_ID, evento, parametros);
 }
 
 // Meta: su snippet crea `fbq` con cola propia, pero puede no existir
