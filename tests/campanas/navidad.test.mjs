@@ -86,8 +86,8 @@ test('las cuentas con los precios publicados ($599 y $6,612) dan la pauta del ma
   assert.equal(cuadraConLaPautaNavidad(cuentasNavidad({ mensualPesos: 649, anualPesos: 7188 })), false);
 });
 
-test('el enlace va a /registro?promo=PATANAVIDAD con la pauta intacta y sin `codigo`', () => {
-  assert.equal(enlaceNavidad(), '/registro?promo=PATANAVIDAD');
+test('el enlace abre el plan en mes a mes, con PATANAVIDAD, la pauta intacta y sin `codigo`', () => {
+  assert.equal(enlaceNavidad(), '/registro?modalidad=mensual&promo=PATANAVIDAD');
   const url = enlaceNavidad({
     utm_source: 'facebook',
     utm_campaign: 'patanavidad2026',
@@ -103,11 +103,11 @@ test('el enlace va a /registro?promo=PATANAVIDAD con la pauta intacta y sin `cod
   assert.equal(q.get('fbclid'), 'AbC');
   assert.equal(q.has('codigo'), false);
   assert.equal(q.has('vista'), false);
-  assert.equal(q.has('modalidad'), false);
+  assert.equal(q.get('modalidad'), 'mensual');
 });
 
 test('el registro reconoce PATANAVIDAD del enlace (lo guarda y el plan lo aplica)', () => {
   const ahora = Date.parse('2026-12-10T18:00:00Z');
   const g = promoDeLaUrl(enlaceNavidad().split('?')[1], ahora);
-  assert.deepEqual(g, { promo: 'PATANAVIDAD', modalidad: null, ts: ahora });
+  assert.deepEqual(g, { promo: 'PATANAVIDAD', modalidad: 'mensual', ts: ahora });
 });

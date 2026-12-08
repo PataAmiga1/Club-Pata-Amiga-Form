@@ -100,14 +100,15 @@ export function cuadraConLaPautaNavidad(c: CuentasNavidad): boolean {
 }
 
 /**
- * El enlace de los botones: `/registro?promo=PATANAVIDAD`, con la pauta
+ * El enlace de los botones: `/registro?modalidad=mensual&promo=PATANAVIDAD`, con la pauta
  * (utm/fbclid/gclid/ttclid) de la landing intacta. Sin `modalidad`: la persona
  * elige mes a mes o anual en el plan. Nunca `codigo` (es el de embajador).
  */
 export function enlaceNavidad(
   busquedaDeLaLanding: Record<string, string | string[] | undefined> = {},
 ): string {
-  const q = new URLSearchParams({ promo: NAVIDAD.codigo });
+  // Mes a mes por delante: el titular promete «primer mes $0» (Pablo, 8-dic-2026).
+  const q = new URLSearchParams({ modalidad: "mensual", promo: NAVIDAD.codigo });
   for (const [llave, valor] of Object.entries(busquedaDeLaLanding)) {
     const v = Array.isArray(valor) ? valor[0] : valor;
     if (v && PARAMETROS_DE_CAMPANA.test(llave)) q.set(llave, v.slice(0, 200));
