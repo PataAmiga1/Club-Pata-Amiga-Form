@@ -29,16 +29,36 @@ export function BotonFijo({
       .map((id) => document.getElementById(id))
       .filter((el): el is HTMLElement => el !== null);
     if (els.length === 0) return;
-    const aLaVista = new Set<Element>();
-    const io = new IntersectionObserver((entradas) => {
-      for (const e of entradas) {
-        if (e.isIntersecting) aLaVista.add(e.target);
-        else aLaVista.delete(e.target);
-      }
-      setVisible(aLaVista.size === 0);
-    });
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
+    // Se mide a mano (no con IntersectionObserver): al cargar, el observador
+    // se quedaba con la medida de antes de que el video tomara su alto y el
+    // botón no salía en la primera pantalla hasta que alguien movía la página.
+    let pendiente = 0;
+    const medir = () => {
+      pendiente = 0;
+      const alto = window.innerHeight;
+      setVisible(
+        !els.some((el) => {
+          const r = el.getBoundingClientRect();
+          return r.bottom > 0 && r.top < alto;
+        }),
+      );
+    };
+    const pedir = () => {
+      if (!pendiente) pendiente = requestAnimationFrame(medir);
+    };
+    medir();
+    window.addEventListener("scroll", pedir, { passive: true });
+    window.addEventListener("resize", pedir);
+    window.addEventListener("load", pedir);
+    const tamano = new ResizeObserver(pedir);
+    tamano.observe(document.body);
+    return () => {
+      cancelAnimationFrame(pendiente);
+      window.removeEventListener("scroll", pedir);
+      window.removeEventListener("resize", pedir);
+      window.removeEventListener("load", pedir);
+      tamano.disconnect();
+    };
   }, [vigilar]);
 
   return (
