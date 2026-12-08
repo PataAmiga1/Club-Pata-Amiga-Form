@@ -59,7 +59,7 @@ const RESERVADOS = [
   "PATAEMBAJADOR",
   // Palabras de promoción de campaña (se teclean en la misma casilla que el
   // código de embajador, y si coinciden gana el embajador: no pueden ser suyas).
-  "BUENFIN", "EXPOCAN",
+  "BUENFIN", "EXPOCAN", "PATANAVIDAD",
 ];
 
 /**
