@@ -26,8 +26,9 @@ export async function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     /*
-     * All paths except static assets and images.
+     * All paths except static assets, images and video (a video pide varios
+     * rangos: sin esto cada uno consultaba la sesión en Supabase).
      */
-    "/((?!_next/static|_next/image|favicon.ico|brand/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|otf|woff2?)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|brand/|.*\\.(?:svg|png|jpg|jpeg|gif|webp|otf|woff2?|mp4|webm)$).*)",
   ],
 };
