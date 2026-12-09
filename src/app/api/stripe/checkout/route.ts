@@ -13,7 +13,7 @@ import { crearSesionConTerminos, registrarAceptacion } from "@/lib/legal/aceptac
 import { contextoDeMedicion, metadataDeMedicion } from "@/lib/medicion/capi-servidor";
 import type { MedicionDeEvento } from "@/lib/medicion/eventos";
 import { guardarAtribucionDelMiembro } from "@/lib/atribucion-servidor";
-import { PROMOS_SOLO_PRIMER_PELUDO } from "@/lib/campanas/buen-fin";
+import { PROMOS_DE_CAMPANA_SOLO_PRIMER_PELUDO } from "@/lib/campanas/navidad";
 
 const PRICE_BY_PLAN: Record<string, string | undefined> = {
   monthly: process.env.STRIPE_PRICE_MONTHLY,
@@ -267,7 +267,7 @@ export async function POST(request: Request) {
   const palabraPromo = limpiarCodigo(promotionCode);
   if (palabraPromo) {
     // Las de campaña son para el primer peludo; el adicional ya tiene su 15%.
-    if (peludo?.nivel === "adicional" && PROMOS_SOLO_PRIMER_PELUDO.includes(palabraPromo)) {
+    if (peludo?.nivel === "adicional" && PROMOS_DE_CAMPANA_SOLO_PRIMER_PELUDO.includes(palabraPromo)) {
       if (promoOpcional !== true)
         return NextResponse.json(
           {

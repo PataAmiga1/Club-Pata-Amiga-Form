@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   NAVIDAD,
+  PROMOS_DE_CAMPANA_SOLO_PRIMER_PELUDO,
   CIFRAS_DE_PAUTA_NAVIDAD,
   cuadraConLaPautaNavidad,
   cuentasNavidad,
@@ -110,4 +111,10 @@ test('el registro reconoce PATANAVIDAD del enlace (lo guarda y el plan lo aplica
   const ahora = Date.parse('2026-12-10T18:00:00Z');
   const g = promoDeLaUrl(enlaceNavidad().split('?')[1], ahora);
   assert.deepEqual(g, { promo: 'PATANAVIDAD', modalidad: 'mensual', ts: ahora });
+});
+
+test('PATANAVIDAD es solo para el primer peludo: quien ya es miembro y agrega otro no la usa', () => {
+  assert.ok(PROMOS_DE_CAMPANA_SOLO_PRIMER_PELUDO.includes('PATANAVIDAD'));
+  // El Buen Fin sigue en la lista: no se pierde su candado al sumar la Navidad.
+  assert.ok(PROMOS_DE_CAMPANA_SOLO_PRIMER_PELUDO.includes('BUENFIN'));
 });
