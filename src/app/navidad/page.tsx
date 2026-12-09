@@ -26,6 +26,7 @@ import { VideoCampana } from "./VideoCampana";
 import { CodigoNavidad } from "./CodigoNavidad";
 import { Mascota } from "./Mascota";
 import { BotonFijo } from "./BotonFijo";
+import { Esfera, Luces, Nieve } from "./Adornos";
 
 /**
  * PATA NAVIDAD 2026 (9–25 dic). La abren los anuncios de Meta (META 5 y 6).
@@ -240,8 +241,9 @@ export default async function NavidadPage({
 
           <div
             id="codigo"
-            className="flex flex-col gap-3 rounded-[22px] bg-white p-5 shadow-[0_2px_14px_rgba(1,86,89,.06)] md:col-start-2 md:row-start-2 md:self-start sm:p-6"
+            className="relative flex flex-col gap-3 rounded-[22px] bg-white p-5 shadow-[0_2px_14px_rgba(1,86,89,.06)] md:col-start-2 md:row-start-2 md:self-start sm:p-6"
           >
+            {!terminada && <Luces />}
             {terminada ? (
               <>
                 <p className="text-[15px] font-semibold">
@@ -286,6 +288,7 @@ export default async function NavidadPage({
           </h2>
           <ol className="grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-3">
             <Cifra
+              adornada={!terminada}
               n={1}
               titulo="Emergencias graves"
               cifra={principal ? `${$(principal.emergencia.inicial)} → ${$(principal.emergencia.tope)}` : null}
@@ -296,6 +299,7 @@ export default async function NavidadPage({
               }
             />
             <Cifra
+              adornada={!terminada}
               n={2}
               titulo="Cuidados cotidianos"
               cifra={principal ? `${$(principal.cuidados.inicial)} → ${$(principal.cuidados.tope)}` : null}
@@ -306,6 +310,7 @@ export default async function NavidadPage({
               }
             />
             <Cifra
+              adornada={!terminada}
               n={3}
               titulo={MEMBERSHIP_FEATURES_599[3].replace(/ 24\/7$/, "")}
               cifra="24/7"
@@ -325,6 +330,7 @@ export default async function NavidadPage({
           className="relative mt-[80px] rounded-[28px] px-5 pb-7 pt-9 text-center text-white sm:mt-[100px] sm:px-10 sm:pb-9 sm:pt-11"
           style={{ background: C.petroleo }}
         >
+          {!terminada && <Nieve />}
           <Mascota
             src={`${ASSETS}/lorenzo-sentado.mp4`}
             poster={`${ASSETS}/lorenzo-sentado.webp`}
@@ -339,7 +345,7 @@ export default async function NavidadPage({
             alto={330}
             className="pointer-events-none absolute bottom-full right-6 h-auto w-[118px] sm:right-12 sm:w-[160px]"
           />
-          <div className="mx-auto flex max-w-[620px] flex-col items-center gap-4">
+          <div className="relative mx-auto flex max-w-[620px] flex-col items-center gap-4">
             <h2 id="cierre-t" className="font-display text-[34px] leading-tight sm:text-[46px]">
               {terminada ? "Conoce la membresía" : "¡Así de fácil!"}
             </h2>
@@ -359,7 +365,7 @@ export default async function NavidadPage({
             ) : null}
           </div>
 
-          <p className="mx-auto mt-7 max-w-[760px] text-left text-[12px] leading-relaxed text-white/85">
+          <p className="relative mx-auto mt-7 max-w-[760px] text-left text-[12px] leading-relaxed text-white/85">
             {!terminada && (
               <>
                 Promoción válida del 9 al 25 de diciembre de 2026, hasta las 23:59 h
@@ -423,26 +429,33 @@ function Boton({
 }
 
 function Cifra({
+  adornada,
   n,
   titulo,
   cifra,
   texto,
 }: {
+  adornada: boolean;
   n: number;
   titulo: string;
   cifra: string | null;
   texto: string;
 }) {
   return (
-    <li className="flex flex-col gap-2 rounded-[22px] bg-white p-5 sm:p-6">
+    <li className="relative flex flex-col gap-2 rounded-[22px] bg-white p-5 sm:p-6">
+      {adornada && <Luces />}
       <span className="flex items-center gap-3">
-        <span
-          aria-hidden
-          className="font-display grid size-9 flex-none place-items-center rounded-full border-2 text-[17px]"
-          style={{ borderColor: C.turquesaClaro, color: C.turquesaClaro }}
-        >
-          {n}
-        </span>
+        {adornada ? (
+          <Esfera n={n} />
+        ) : (
+          <span
+            aria-hidden
+            className="font-display grid size-9 flex-none place-items-center rounded-full border-2 text-[17px]"
+            style={{ borderColor: C.turquesaClaro, color: C.turquesaClaro }}
+          >
+            {n}
+          </span>
+        )}
         <span className="text-[13px] font-semibold uppercase tracking-[.08em]" style={{ color: C.turquesaClaro }}>
           {titulo}
         </span>

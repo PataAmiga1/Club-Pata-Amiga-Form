@@ -1,0 +1,197 @@
+/*
+ * Adornos de Navidad de las cajas de /navidad: serie de luces sobre las
+ * tarjetas blancas, esferas en los números y nieve en el cierre.
+ * Solo se animan `opacity` y `transform`. Con «reducir movimiento» en el
+ * sistema quedan quietos (mismo criterio que el video de esta página).
+ */
+
+/* ------------------------------------------------------ serie de luces --- */
+
+.luces {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  top: -7px;
+  height: 22px;
+  pointer-events: none;
+}
+
+.cable,
+.foco {
+  position: absolute;
+  inset: 0;
+  background-repeat: round no-repeat;
+  background-size: 132px 22px;
+}
+
+.cable {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='22' viewBox='0 0 132 22' preserveAspectRatio='none'%3E%3Cpath d='M0 3 Q22 15 44 3 Q66 15 88 3 Q110 15 132 3' fill='none' stroke='%23015659' stroke-opacity='.6' stroke-width='1.3'/%3E%3C/svg%3E");
+}
+
+.foco {
+  animation: titilar 2.4s ease-in-out infinite;
+}
+
+.focoRojo {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='22' viewBox='0 0 132 22' preserveAspectRatio='none'%3E%3Crect x='19.5' y='8' width='5' height='3.5' rx='1' fill='%23015659'/%3E%3Cellipse cx='22' cy='15.5' rx='4' ry='5.5' fill='%23C62B33'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 0 4px rgba(198, 43, 51, 0.75));
+}
+
+.focoTurquesa {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='22' viewBox='0 0 132 22' preserveAspectRatio='none'%3E%3Crect x='63.5' y='8' width='5' height='3.5' rx='1' fill='%23015659'/%3E%3Cellipse cx='66' cy='15.5' rx='4' ry='5.5' fill='%2300BFB3'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 0 4px rgba(0, 191, 179, 0.75));
+  animation-delay: -0.8s;
+}
+
+.focoDorado {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='132' height='22' viewBox='0 0 132 22' preserveAspectRatio='none'%3E%3Crect x='107.5' y='8' width='5' height='3.5' rx='1' fill='%23015659'/%3E%3Cellipse cx='110' cy='15.5' rx='4' ry='5.5' fill='%23E8B04A'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 0 4px rgba(232, 176, 74, 0.8));
+  animation-delay: -1.6s;
+}
+
+@keyframes titilar {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* ------------------------------------------------- esfera con el número --- */
+
+.esfera {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  margin-top: 6px;
+  border-radius: 9999px;
+  font-size: 17px;
+  line-height: 1;
+  background-image: radial-gradient(circle at 32% 28%, rgba(255, 255, 255, 0.55) 0 9%, rgba(255, 255, 255, 0) 34%);
+  box-shadow: inset -3px -4px 6px rgba(0, 0, 0, 0.16);
+  transform-origin: 50% -9px;
+  animation: mecer 3.6s ease-in-out infinite;
+}
+
+/* Casquillo y argolla. */
+.esfera::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -4px;
+  width: 10px;
+  height: 6px;
+  margin-left: -5px;
+  border-radius: 2px 2px 0 0;
+  background: #e8b04a;
+}
+
+.esfera::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -10px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border: 1.5px solid #e8b04a;
+  border-radius: 9999px;
+}
+
+.esfera2 {
+  animation-delay: -1.2s;
+}
+
+.esfera3 {
+  animation-delay: -2.4s;
+}
+
+@keyframes mecer {
+  0%,
+  100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+/* ---------------------------------------------------- nieve del cierre --- */
+
+.nieve {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.manto {
+  position: absolute;
+  left: 0;
+  top: -1px;
+  width: 100%;
+  height: 16px;
+  opacity: 0.95;
+}
+
+/* Carril de alto completo: baja de -100% a 0 y el copo va en su borde de abajo. */
+.carril {
+  position: absolute;
+  top: 0;
+  left: var(--x);
+  width: var(--t);
+  height: 100%;
+  animation: caer var(--d) linear infinite;
+  animation-delay: var(--r);
+}
+
+.copo {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: var(--t);
+  height: var(--t);
+  border-radius: 9999px;
+  background: #fff;
+  opacity: var(--o);
+  animation: vaiven 4s ease-in-out infinite alternate;
+  animation-delay: var(--r);
+}
+
+@keyframes caer {
+  from {
+    transform: translateY(-100%);
+  }
+  to {
+    transform: translateY(4%);
+  }
+}
+
+@keyframes vaiven {
+  from {
+    transform: translateX(-9px);
+  }
+  to {
+    transform: translateX(9px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .foco,
+  .esfera,
+  .carril,
+  .copo {
+    animation: none;
+  }
+
+  /* Quietos, repartidos a lo alto en vez de amontonados abajo. */
+  .carril {
+    transform: translateY(var(--q));
+  }
+}
