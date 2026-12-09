@@ -19,6 +19,7 @@
 import { diaEnMexico, finDelDia } from "../zona-horaria.ts";
 import {
   PARAMETROS_DE_CAMPANA,
+  PROMOS_SOLO_PRIMER_PELUDO,
   cuentasBuenFin,
   type EstadoCampana,
 } from "./buen-fin.ts";
@@ -37,6 +38,17 @@ export const NAVIDAD = {
   inicioEnTexto: "miércoles 9 de diciembre",
   cierreEnTexto: "viernes 25 de diciembre a las 23:59 h",
 } as const;
+
+/**
+ * Todas las promociones de campaña que valen SOLO para el primer peludo de la
+ * cuenta (Pablo, 9-dic: «code only works on new registrations»). Quien ya es
+ * miembro y agrega otro peludo tiene su 15%; el checkout no le aplica estas.
+ * Es la lista que consulta `/api/stripe/checkout`.
+ */
+export const PROMOS_DE_CAMPANA_SOLO_PRIMER_PELUDO: readonly string[] = [
+  ...PROMOS_SOLO_PRIMER_PELUDO,
+  NAVIDAD.codigo,
+];
 
 /** Manual de campaña p. 8: «Precios por una mascota. No modificar cifras». */
 export const CIFRAS_DE_PAUTA_NAVIDAD = {
