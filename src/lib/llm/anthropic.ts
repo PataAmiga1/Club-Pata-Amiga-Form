@@ -8,6 +8,7 @@ import type {
   VetContext,
 } from "./types";
 import { buildSystemPrompt } from "./system-prompt";
+import { unirTextoDeRondas } from "./texto-rondas";
 
 /**
  * Modelo por defecto. CONECTAR: se puede sobreescribir con LLM_MODEL en el
@@ -69,6 +70,10 @@ export class AnthropicProvider implements LLMProvider {
       input_schema: t.input_schema as Anthropic.Tool.InputSchema,
     }));
 
+    // Texto de cada ronda: el modelo puede contestar y pedir una herramienta
+    // en la misma ronda, y esa respuesta no se debe perder.
+    const rondas: string[] = [];
+
     for (let round = 0; round < 5; round++) {
       const response = await this.client.messages.create({
         model: MODEL,
@@ -85,8 +90,9 @@ export class AnthropicProvider implements LLMProvider {
         messages,
       });
 
+      rondas.push(extractText(response));
       if (response.stop_reason !== "tool_use") {
-        return extractText(response) || FALLBACK_REPLY;
+        return unirTextoDeRondas(rondas, FALLBACK_REPLY);
       }
 
       // El modelo pidió una o más herramientas: ejecutarlas y devolver resultados
@@ -116,7 +122,7 @@ export class AnthropicProvider implements LLMProvider {
       messages.push({ role: "user", content: results });
     }
 
-    return FALLBACK_REPLY;
+    return unirTextoDeRondas(rondas, FALLBACK_REPLY);
   }
 
   /**
