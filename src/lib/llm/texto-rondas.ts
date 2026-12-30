@@ -1,3 +1,7 @@
+/** Lo que se contesta cuando el modelo no escribió nada. En correo no se envía: pasa a una persona. */
+export const RESPUESTA_DE_RESPALDO =
+  "Perdona, tuve un problema para responder. ¿Me lo puedes contar de nuevo?";
+
 /**
  * Une el texto que el modelo escribió en cada ronda del bucle de herramientas.
  *

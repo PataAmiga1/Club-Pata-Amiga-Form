@@ -8,16 +8,13 @@ import type {
   VetContext,
 } from "./types";
 import { buildSystemPrompt } from "./system-prompt";
-import { unirTextoDeRondas } from "./texto-rondas";
+import { RESPUESTA_DE_RESPALDO as FALLBACK_REPLY, unirTextoDeRondas } from "./texto-rondas";
 
 /**
  * Modelo por defecto. CONECTAR: se puede sobreescribir con LLM_MODEL en el
  * entorno (p. ej. un modelo más económico si el volumen crece).
  */
 const MODEL = process.env.LLM_MODEL ?? "claude-opus-4-8";
-
-const FALLBACK_REPLY =
-  "Perdona, tuve un problema para responder. ¿Me lo puedes contar de nuevo?";
 
 /** Junta los bloques de texto de una respuesta del modelo. */
 function extractText(response: Anthropic.Message): string {
