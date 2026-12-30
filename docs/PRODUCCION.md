@@ -72,7 +72,7 @@
 | **Resend** | Verificar el dominio `pataamiga.mx` (DNS: SPF/DKIM) para que los correos no caigan en spam | `RESEND_API_KEY`, `EMAIL_FROM` (ej. `Club Pata Amiga <hola@pataamiga.mx>`) |
 | **Anthropic** | API key para la orientación veterinaria 24/7 (hoy corre simulada) | `ANTHROPIC_API_KEY`, `LLM_PROVIDER=anthropic` |
 | **Vercel** | **Subir el plan a Pro ANTES que nada** (ver el aviso de arriba: en Hobby el proyecto no despliega por el límite de crones) → proyecto conectado al repo (ya existe) → cambiar env vars a las de producción → dominio | `NEXT_PUBLIC_SITE_URL=https://<dominio>` |
-| **Correo entrante** (portal de ventas) | Decidir el subdominio del buzón compartido (p. ej. `hola@pataamiga.mx`) y apuntar su webhook de entrada a `https://<dominio>/api/canales/email/webhook`, con el secreto en el encabezado `x-webhook-secret` | `EMAIL_WEBHOOK_SECRET` |
+| **Correo entrante** (portal de ventas) | Aplicar `20261230000000_borradores_de_correo.sql`; tomar la dirección `<id>.resend.app` en Resend; crear el webhook `email.received` a `https://<dominio>/api/canales/email/webhook`; agregarla como reenvío en el Gmail de `contacto@pataamiga.mx`, leer el código en Conversaciones, confirmar y activar conservando la copia. Paso a paso: `docs/portal-ventas/HANDOFF.md` §3.5 | `RESEND_WEBHOOK_SECRET`, `EMAIL_INBOX_FROM` |
 | **Tareas programadas** | Los crones de Vercel se autentican solos; el secreto sirve para dispararlos a mano (`/api/cron/carritos`, `/api/cron/cumpleanos`) | `CRON_SECRET` |
 
 ### Variables de entorno: las 22 que el código lee
@@ -96,7 +96,9 @@ así que no hay que darla de alta aunque la pidiera este checklist antes.
 | Variable | Qué se apaga si falta |
 |---|---|
 | `CRON_SECRET` | Disparar una tarea programada a mano (los crones de Vercel se autentican solos) |
-| `EMAIL_WEBHOOK_SECRET` | Correo entrante: sin ella la ruta **solo** acepta llamadas locales (a propósito, para no dejar el endpoint abierto) |
+| `RESEND_WEBHOOK_SECRET` | Correo entrante por Resend: firma del webhook `email.received`. Sin ella se rechaza todo aviso firmado |
+| `EMAIL_INBOX_FROM` | Remitente de las respuestas de la bandeja (`Pata Amiga <contacto@pataamiga.mx>`), para que la contestación vuelva al buzón. Sin ella usa `EMAIL_FROM`. Los correos transaccionales no cambian |
+| `EMAIL_WEBHOOK_SECRET` | Correo entrante por otro proveedor (`x-webhook-secret`): sin ella ese camino **solo** acepta llamadas locales (a propósito, para no dejar el endpoint abierto) |
 | `RESEND_WEBHOOK_SECRET` | El webhook de Resend acepta eventos **sin verificar la firma** |
 | `META_VERIFY_TOKEN` · `META_APP_SECRET` | Webhooks de Facebook/Instagram y la verificación de su firma |
 | `META_PAGE_ACCESS_TOKEN` | Responder por Facebook e Instagram |

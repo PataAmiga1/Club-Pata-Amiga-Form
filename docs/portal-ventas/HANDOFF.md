@@ -210,6 +210,59 @@ La llave de Anthropic llega pronto. En cuanto esté, lo primero:
 
 ---
 
+### 3.5 Correo entrante con agente (30-dic-2026) — construido, falta conectar
+
+Lo que la gente escribe a `contacto@pataamiga.mx` (Google Workspace) entra a
+Ventas → Conversaciones y el agente de ventas redacta la respuesta.
+
+**Cómo camina:** Gmail reenvía a una dirección de recepción de Resend → Resend
+manda `email.received` a `/api/canales/email/webhook` (firma svix) → se pide el
+correo completo a su API → `procesarCorreo` lo guarda en su hilo → después de
+responderle a Resend corre el agente.
+
+- **Borrador o automático:** Ventas → Agentes IA → «Respuestas de la IA por
+  correo» (`email_agent_mode` en `site_settings`, solo super admin). Por omisión
+  **borrador**: nada sale hasta que alguien lo envía desde el hilo. Aun en
+  automático queda en borrador si escribe alguien distinto al dueño del hilo o
+  si el contacto pidió no recibir correos.
+- **A qué no contesta** (`src/lib/channels/correo-reglas.ts`): respuestas
+  automáticas, boletines, no-reply, nuestras direcciones y la confirmación de
+  reenvío de Gmail. Se guardan sin borrador y sin crear prospecto. Tope: 5
+  respuestas de la IA por hilo al día; al llegar, pasa a una persona.
+- **Exclusiones:** `src/lib/llm/exclusiones.ts` le enseña al agente, en TODOS
+  los canales, que no se reintegran las condiciones preexistentes (4.2.2) ni las
+  genéticas o hereditarias (4.2.3, Anexo 1).
+- Los adjuntos solo se nombran («[Documento: receta.pdf]»); se abren en Gmail.
+- Todavía no hay aviso por correo cuando entra uno nuevo o queda un borrador:
+  se ven en la bandeja.
+
+**Para conectarlo, en este orden:**
+
+1. Aplicar la migración `20261230000000_borradores_de_correo.sql` **antes** de
+   desplegar: la bandeja lee la columna `is_draft`.
+2. Resend → Emails → Receiving → ⋯ → *Receiving address*: copiar el dominio
+   `<id>.resend.app`. Sirve cualquier nombre, p. ej. `contacto@<id>.resend.app`.
+3. Resend → Webhooks → Add: `https://<dominio>/api/canales/email/webhook`, solo
+   el evento `email.received`. Copiar el *signing secret* (`whsec_…`).
+4. Vercel, en ese ambiente: `RESEND_WEBHOOK_SECRET` y
+   `EMAIL_INBOX_FROM=Pata Amiga <contacto@pataamiga.mx>`. Volver a desplegar.
+   La `RESEND_API_KEY` debe tener acceso completo: con una de «solo envío» no se
+   puede leer el correo recibido. El dominio de `EMAIL_INBOX_FROM` tiene que
+   estar verificado en Resend.
+5. Mandar un correo directo a `contacto@<id>.resend.app` y comprobar que aparece
+   en Conversaciones con su borrador.
+6. Gmail (contacto@) → Configuración → Reenvío y correo POP/IMAP → *Agregar una
+   dirección de reenvío* → `contacto@<id>.resend.app`.
+7. La confirmación de Gmail llega a Conversaciones marcada para atención: copiar
+   el código, pegarlo en Gmail y verificar.
+8. Activar *Reenviar una copia* con *conservar la copia de Gmail en Recibidos*.
+
+⚠️ Un webhook de Resend recibe **todo** lo que llega a la cuenta. Si pruebas y
+producción usan la misma cuenta, apagar el webhook de pruebas antes de activar
+el reenvío real: si no, los correos de clientes entran también a pruebas. Y en
+pruebas, `CORREOS_PERMITIDOS` bloquea en silencio al destinatario que no esté en
+la lista (la bandeja lo marca como enviado).
+
 ## 4. Cómo se ha trabajado (conviene mantenerlo)
 
 - **Una fase = un commit verificado.** Migración → librería → interfaz →
@@ -304,7 +357,7 @@ Nada de esto detiene el desarrollo; cada pieza faltante se indica en la interfaz
 
 | Insumo | Qué desbloquea |
 | --- | --- |
-| **Subdominio de correo** + proveedor de entrada (`EMAIL_WEBHOOK_SECRET`) | Correo entrante real. Hoy funciona con cargas simuladas |
+| **Reenvío de Gmail** de `contacto@pataamiga.mx` + webhook de Resend (`RESEND_WEBHOOK_SECRET`, `EMAIL_INBOX_FROM`) | Correo entrante real. Pasos en la sección 3.5 |
 | **Aprobación de Meta** de las plantillas de WhatsApp | Reabrir conversaciones fuera de las 24 h. Las dos del catálogo están en `pendiente` |
 | Permisos `pages_manage_posts` e `instagram_content_publish` | Publicación automática del calendario (F4) |
 | Plantilla de marca del boletín | Agente de marca (F5) |
