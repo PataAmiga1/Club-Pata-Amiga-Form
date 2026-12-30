@@ -8,6 +8,8 @@ import {
   type FilaHilo,
 } from "@/components/panel/bandeja/ListaConversaciones";
 import { Hilo, type Pieza } from "@/components/panel/bandeja/Hilo";
+import { leerAjustesIA } from "@/lib/llm/gobierno";
+import { modoDeCorreo } from "@/lib/channels/correo-reglas";
 import { mapearReferral, selloDeReferral } from "@/lib/channels/flowly/mapeo";
 
 export const metadata = { title: "Conversaciones · Portal de ventas" };
@@ -112,7 +114,7 @@ export default async function ConversacionesPage({
         .in("conversation_id", idsHilos.length > 0 ? idsHilos : ["-"]),
       admin
         .from("channel_messages")
-        .select("conversation_id, content, created_at, internal, direction")
+        .select("conversation_id, content, created_at, internal, is_draft, direction")
         .in("conversation_id", idsHilos.length > 0 ? idsHilos : ["-"])
         .order("created_at", { ascending: false })
         .limit(600),
@@ -149,7 +151,11 @@ export default async function ConversacionesPage({
     if (!ultimoTextoPorHilo.has(m.conversation_id))
       ultimoTextoPorHilo.set(
         m.conversation_id,
-        m.internal ? `📝 ${m.content}` : m.content,
+        m.is_draft
+          ? `✨ Borrador: ${m.content}`
+          : m.internal
+            ? `📝 ${m.content}`
+            : m.content,
       );
     if (m.direction !== "in") continue;
     const leido = leidoHasta.get(m.conversation_id);
@@ -203,7 +209,7 @@ export default async function ConversacionesPage({
         admin
           .from("channel_messages")
           .select(
-            "id, direction, sender, author_id, content, internal, created_at, send_error, scheduled_for, sent_at",
+            "id, direction, sender, author_id, content, internal, is_draft, created_at, send_error, scheduled_for, sent_at",
           )
           .eq("conversation_id", convId)
           .order("created_at", { ascending: true })
@@ -231,6 +237,7 @@ export default async function ConversacionesPage({
         autor: m.author_id ? nombrePorId.get(m.author_id) ?? "Equipo" : null,
         texto: m.content,
         interna: m.internal,
+        borrador: m.is_draft,
         cuando: m.created_at,
         errorEnvio: m.send_error,
         programadoPara: m.sent_at ? null : m.scheduled_for,
@@ -277,6 +284,9 @@ export default async function ConversacionesPage({
         asignadoA: hilo.assigned_to ? nombrePorId.get(hilo.assigned_to) ?? null : null,
         asignadoId: hilo.assigned_to,
         iaPausada: hilo.human_takeover,
+        iaEnBorrador:
+          hilo.channel === "email" &&
+          modoDeCorreo((await leerAjustesIA(admin)).email_agent_mode) === "borrador",
         necesitaAtencion: hilo.needs_attention,
         destacado: ((hilo.starred_by ?? []) as string[]).includes(session.userId),
         cerrado: hilo.status === "closed",

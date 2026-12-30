@@ -94,6 +94,18 @@ export function PanelIA({
                   </option>
                 ))}
               </select>
+            ) : a.key === "email_agent_mode" ? (
+              <select
+                value={valores[a.key] === "automatico" ? "automatico" : "borrador"}
+                disabled={a.bloqueado || pendiente}
+                onChange={(e) =>
+                  setValores({ ...valores, [a.key]: e.target.value })
+                }
+                className="h-[36px] max-w-[320px] rounded-[10px] border-[1.5px] border-border-input bg-white px-2 text-[13px] outline-none focus:border-teal disabled:bg-cream/60"
+              >
+                <option value="borrador">Borrador (una persona lo envía)</option>
+                <option value="automatico">Automático (sale sin revisión)</option>
+              </select>
             ) : (
               <input
                 value={valores[a.key] ?? ""}

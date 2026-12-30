@@ -6,6 +6,11 @@ import { requireCapability } from "@/lib/panel-guard";
 import { emitEvent } from "@/lib/crm/events";
 import { sendChannelMessage, sendWhatsAppTemplate } from "@/lib/channels/meta";
 import { enviarCorreo } from "@/lib/channels/email";
+import {
+  bloqueoPorNoContactar,
+  descartarBorradores,
+  enviarBorradorDeCorreo,
+} from "@/lib/channels/borradores";
 import { comprobarVentana } from "@/lib/channels/ventana";
 import {
   enviarPlantillaPorFlowly,
@@ -295,19 +300,8 @@ export async function enviarMensaje(
   }
 
   // No contactar: se respeta antes de intentar el envío.
-  if (hilo.contact_id) {
-    const { data: contacto } = await admin
-      .from("contacts")
-      .select("dnd")
-      .eq("id", hilo.contact_id)
-      .maybeSingle();
-    const dnd = (contacto?.dnd as Record<string, boolean>) ?? {};
-    const canalDnd = hilo.channel === "email" ? "email" : hilo.channel;
-    if (dnd.todos || dnd[canalDnd])
-      return {
-        error: `Este contacto pidió no ser contactado por ${dnd.todos ? "ningún canal" : canalDnd}.`,
-      };
-  }
+  const bloqueo = await bloqueoPorNoContactar(admin, hilo.contact_id, hilo.channel);
+  if (bloqueo) return { error: bloqueo };
 
   // Ventana de 24 h de Meta: fuera de ella no hay texto libre (sí plantillas,
   // que van por enviarPlantillaWhatsApp). Antes solo lo bloqueaba la interfaz.
@@ -356,6 +350,9 @@ export async function enviarMensaje(
         .from("channel_messages")
         .update({ message_id: res.messageId })
         .eq("id", guardado.id);
+      // La persona ya contestó por su cuenta: el borrador de la IA sobra, y
+      // dejarlo ahí es una invitación a mandar dos respuestas.
+      await descartarBorradores(admin, conversationId);
     } else {
       errorEnvio = res.error;
     }
@@ -411,6 +408,32 @@ export async function enviarMensaje(
   return errorEnvio
     ? { ok: true as const, aviso: `Quedó guardado, pero no salió: ${errorEnvio}` }
     : { ok: true as const };
+}
+
+// ------------------------------------------------------ borradores de IA --
+
+/** Manda el borrador de la IA, tal cual o con lo que la persona le cambió. */
+export async function enviarBorrador(messageId: string, texto: string) {
+  const { userId } = await requireCapability("contactos.editar");
+  const res = await enviarBorradorDeCorreo(createAdminClient(), {
+    messageId,
+    texto,
+    userId,
+  });
+  revalidar();
+  return res;
+}
+
+export async function descartarBorrador(messageId: string) {
+  await requireCapability("contactos.editar");
+  const { error } = await createAdminClient()
+    .from("channel_messages")
+    .delete()
+    .eq("id", messageId)
+    .eq("is_draft", true);
+  if (error) return { error: "No se pudo descartar el borrador." };
+  revalidar();
+  return { ok: true as const };
 }
 
 // ------------------------------------------------------------ plantillas --

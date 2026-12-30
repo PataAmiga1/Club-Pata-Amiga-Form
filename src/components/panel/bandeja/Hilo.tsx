@@ -6,7 +6,9 @@ import {
   alternarDestacado,
   archivar,
   asignarConversacion,
+  descartarBorrador,
   devolverAlAgente,
+  enviarBorrador,
   enviarMensaje,
   enviarPlantillaWhatsApp,
   marcarNoLeido,
@@ -42,6 +44,8 @@ export type Pieza =
       autor: string | null;
       texto: string;
       interna: boolean;
+      /** Respuesta de la IA que nadie ha enviado todavía. */
+      borrador: boolean;
       cuando: string;
       errorEnvio: string | null;
       programadoPara: string | null;
@@ -63,6 +67,8 @@ export type CabezaHilo = {
   asignadoA: string | null;
   asignadoId: string | null;
   iaPausada: boolean;
+  /** Correo en modo borrador: la IA redacta, una persona envía. */
+  iaEnBorrador: boolean;
   necesitaAtencion: boolean;
   destacado: boolean;
   cerrado: boolean;
@@ -97,6 +103,73 @@ function etiquetaDia(iso: string) {
   if (d === hoy.toISOString().slice(0, 10)) return "Hoy";
   if (d === ayer.toISOString().slice(0, 10)) return "Ayer";
   return FECHA_LARGA.format(new Date(iso));
+}
+
+/** Borrador de la IA: enviarlo tal cual, editarlo antes o descartarlo. */
+function BorradorIA({
+  id,
+  texto,
+  puedeEditar,
+  pendiente,
+  correr,
+}: {
+  id: string;
+  texto: string;
+  puedeEditar: boolean;
+  pendiente: boolean;
+  correr: (fn: () => Promise<{ error?: string } | { ok: true }>) => void;
+}) {
+  /** `null` = no se está editando. */
+  const [edicion, setEdicion] = useState<string | null>(null);
+
+  return (
+    <>
+      <span className="text-[9.5px] font-extrabold tracking-[.05em] text-orange">
+        ✨ BORRADOR DE LA IA — NO SE HA ENVIADO
+      </span>
+      {edicion === null ? (
+        <span className="whitespace-pre-line text-[13px] leading-snug text-ink-body">
+          {texto}
+        </span>
+      ) : (
+        <textarea
+          aria-label="Editar el borrador"
+          value={edicion}
+          onChange={(e) => setEdicion(e.target.value)}
+          rows={10}
+          className="w-full rounded-[10px] border-[1.5px] border-border-input bg-white px-3 py-2 text-[13px] text-ink-title outline-none focus:border-teal"
+        />
+      )}
+      {puedeEditar && (
+        <span className="flex flex-wrap items-center gap-1.5 pt-1">
+          <button
+            type="button"
+            disabled={pendiente || edicion?.trim() === ""}
+            onClick={() => correr(() => enviarBorrador(id, edicion ?? texto))}
+            className="rounded-full bg-teal px-3 py-1.5 text-[11.5px] font-bold text-white hover:bg-teal-deep disabled:opacity-50"
+          >
+            {edicion === null ? "Enviar tal cual" : "Enviar editado"}
+          </button>
+          <button
+            type="button"
+            disabled={pendiente}
+            onClick={() => setEdicion(edicion === null ? texto : null)}
+            className="rounded-full border-[1.5px] border-border-input bg-white px-3 py-1 text-[11.5px] font-bold text-ink-secondary hover:border-teal"
+          >
+            {edicion === null ? "Editar" : "Cancelar edición"}
+          </button>
+          <button
+            type="button"
+            disabled={pendiente}
+            onClick={() => correr(() => descartarBorrador(id))}
+            className="px-1 text-[11.5px] font-bold text-ink-tertiary underline"
+          >
+            Descartar
+          </button>
+        </span>
+      )}
+    </>
+  );
 }
 
 /**
@@ -260,7 +333,11 @@ export function Hilo({
               : "bg-lime/25 text-ink-title"
           }`}
         >
-          {cabeza.iaPausada ? "La IA no responde aquí" : "La IA está respondiendo"}
+          {cabeza.iaPausada
+            ? "La IA no responde aquí"
+            : cabeza.iaEnBorrador
+              ? "La IA redacta borradores; tú los envías"
+              : "La IA está respondiendo"}
         </span>
         {puedeEditar &&
           (cabeza.iaPausada ? (
@@ -332,7 +409,7 @@ export function Hilo({
                   }`}
                 >
                   <div
-                    className={`flex max-w-[78%] flex-col gap-1 rounded-[12px] px-3 py-2 ${
+                    className={`flex max-w-[78%] ${p.borrador ? "w-full" : ""} flex-col gap-1 rounded-[12px] px-3 py-2 ${
                       p.interna
                         ? "border-[1.5px] border-dashed border-orange/60 bg-orange/[.07]"
                         : p.quien === "contacto"
@@ -340,14 +417,25 @@ export function Hilo({
                           : "bg-teal/10"
                     }`}
                   >
-                    {p.interna && (
+                    {p.borrador && (
+                      <BorradorIA
+                        id={p.id}
+                        texto={p.texto}
+                        puedeEditar={puedeEditar}
+                        pendiente={pendiente}
+                        correr={correr}
+                      />
+                    )}
+                    {p.interna && !p.borrador && (
                       <span className="text-[9.5px] font-extrabold tracking-[.05em] text-orange">
                         👁️ NOTA INTERNA — EL CLIENTE NO LA VE
                       </span>
                     )}
-                    <span className="whitespace-pre-line text-[13px] leading-snug text-ink-body">
-                      {p.texto}
-                    </span>
+                    {!p.borrador && (
+                      <span className="whitespace-pre-line text-[13px] leading-snug text-ink-body">
+                        {p.texto}
+                      </span>
+                    )}
                     <span className="flex items-center gap-1.5 text-[10px] text-ink-tertiary">
                       {p.quien === "ia" && <span title="Respuesta de la IA">✨ IA</span>}
                       {p.autor && <span>{p.autor}</span>}

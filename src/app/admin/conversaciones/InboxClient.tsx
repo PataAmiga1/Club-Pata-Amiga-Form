@@ -41,6 +41,7 @@ type Message = {
   sender: "contact" | "ai" | "admin";
   content: string;
   created_at: string;
+  is_draft?: boolean;
 };
 
 /** Colores de marca de cada canal para identificarlos de un vistazo. */
@@ -187,7 +188,7 @@ export function InboxClient({ initial }: { initial: Conversation[] }) {
       }
       const { data } = await supabase
         .from("channel_messages")
-        .select("id, direction, sender, content, created_at")
+        .select("id, direction, sender, content, created_at, is_draft")
         .eq("conversation_id", convId)
         .order("created_at", { ascending: true })
         .limit(200);
@@ -509,7 +510,11 @@ export function InboxClient({ initial }: { initial: Conversation[] }) {
                 >
                   {m.direction === "out" && (
                     <span className="mb-0.5 block text-[10px] font-extrabold uppercase tracking-wide text-white/70">
-                      {m.sender === "ai" ? "🤖 Agente IA" : "👤 Equipo"}
+                      {m.is_draft
+                        ? "✨ Borrador de la IA — sin enviar (se envía desde Ventas)"
+                        : m.sender === "ai"
+                          ? "🤖 Agente IA"
+                          : "👤 Equipo"}
                     </span>
                   )}
                   {m.content}
