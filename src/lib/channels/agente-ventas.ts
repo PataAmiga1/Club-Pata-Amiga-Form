@@ -13,6 +13,9 @@ import {
   registrarUso,
 } from "@/lib/llm/gobierno";
 import { debeEscalarPorTexto, type Veredicto } from "@/lib/llm/gobierno-reglas";
+import { RESPUESTA_DE_RESPALDO } from "@/lib/llm/texto-rondas";
+import { limpiarRespuestaDeCorreo, textoSinCita } from "@/lib/channels/correo-reglas";
+import { guardarBorrador } from "@/lib/channels/borradores";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
@@ -29,6 +32,9 @@ type Admin = ReturnType<typeof createAdminClient>;
  */
 
 const HISTORY_LIMIT = 20;
+
+/** Tope por correo en el historial: un reenvío largo no debe disparar el costo. */
+const MAX_CARACTERES_CORREO = 6000;
 
 /**
  * Herramienta con la que el agente de ventas mantiene el pipeline al día:
@@ -66,9 +72,16 @@ export type TurnoAgente = {
   texto: string;
   needsAttention: boolean;
   humanTakeover: boolean;
+  /** Solo correo: muchas personas ponen la pregunta en el asunto. */
+  asunto?: string | null;
 };
 
 export type OpcionesTurno = {
+  /**
+   * Guarda la respuesta como borrador interno y NO la envía: la manda una
+   * persona desde la bandeja (borradores.ts).
+   */
+  comoBorrador?: boolean;
   /**
    * Último chequeo antes de gastar en el LLM. Flowly lo usa para preguntar su
    * interruptor y su ventana en ese momento (contrato §8.2).
@@ -85,6 +98,7 @@ export type OpcionesTurno = {
 
 export type ResultadoTurno =
   | { resultado: "respondio"; filaId: string }
+  | { resultado: "borrador"; filaId: string }
   | { resultado: "no_puede"; motivo: string }
   | { resultado: "en_curso" };
 
@@ -123,6 +137,8 @@ export async function responderComoAgenteVentas(
   turno: TurnoAgente,
   op: OpcionesTurno,
 ): Promise<ResultadoTurno> {
+  const esCorreo = turno.channel === "email";
+
   // Red de seguridad: señales de molestia/humano/legal escalan la conversación
   // (motivo visible, IA apagada y asignada a quien está de guardia).
   let escaladoAhora = false;
@@ -178,8 +194,19 @@ export async function responderComoAgenteVentas(
     .reverse()
     .map((m) => ({
       role: m.direction === "in" ? ("user" as const) : ("assistant" as const),
-      content: m.content,
+      content:
+        esCorreo && m.direction === "in"
+          ? textoSinCita(m.content).slice(0, MAX_CARACTERES_CORREO)
+          : m.content,
     }));
+  const loQueEscribio = [
+    turno.asunto,
+    ...history.filter((m) => m.role === "user").map((m) => m.content),
+  ]
+    .filter(Boolean)
+    .join("\n");
+  const primero = history.find((m) => m.role === "user");
+  if (primero && turno.asunto) primero.content = `Asunto: ${turno.asunto}\n\n${primero.content}`;
 
   const [{ data: extraRow }, promosText, abierto, oferta599, catalogo] = await Promise.all([
     admin.from("site_settings").select("value").eq("key", "sales_extra_prompt").maybeSingle(),
@@ -190,7 +217,7 @@ export async function responderComoAgenteVentas(
   ]);
 
   let marcadaPorAgente = turno.needsAttention || escaladoAhora;
-  const reply = await getLLMProvider().completeWithTools({
+  let reply = await getLLMProvider().completeWithTools({
     messages: history,
     system: buildSalesSystemPrompt({
       contactName: turno.displayName,
@@ -199,6 +226,8 @@ export async function responderComoAgenteVentas(
       registroAbierto: abierto && (!ALTAS_SON_599 || oferta599 !== null),
       oferta599,
       catalogo,
+      canal: turno.channel,
+      conversacion: loQueEscribio,
     }),
     tools: [CLASSIFY_TOOL],
     executeTool: async (name, input) => {
@@ -216,7 +245,8 @@ export async function responderComoAgenteVentas(
       }
       return "Conversación clasificada";
     },
-    maxTokens: 512, // chat de redes: respuestas cortas
+    // Chat de redes: respuestas cortas. Un correo contesta todo de una vez.
+    maxTokens: esCorreo ? 4096 : 512,
   });
 
   // Constancia del consumo: qué modelo contestó y cuánto costó. Alimenta los
@@ -230,6 +260,25 @@ export async function responderComoAgenteVentas(
     tokensOut: Math.ceil(reply.length / 4),
     tools: ["clasificar_conversacion"],
   });
+
+  if (esCorreo) {
+    // «¿Me lo cuentas de nuevo?» sirve en un chat; por correo es peor que nada.
+    if (reply === RESPUESTA_DE_RESPALDO) {
+      const motivo = "la IA no pudo redactar la respuesta";
+      if (!marcadaPorAgente) await marcarParaAtencion(admin, turno, motivo);
+      return { resultado: "no_puede", motivo };
+    }
+    reply = limpiarRespuestaDeCorreo(reply);
+  }
+
+  if (op.comoBorrador) {
+    const filaId = await guardarBorrador(admin, {
+      conversationId: turno.conversationId,
+      texto: reply,
+      idempotencyKey: op.idempotencyKey,
+    });
+    return filaId ? { resultado: "borrador", filaId } : { resultado: "en_curso" };
+  }
 
   // Se guarda ANTES de enviar: si el envío falla a medias, el texto exacto
   // queda para reintentarlo sin otra corrida del LLM.

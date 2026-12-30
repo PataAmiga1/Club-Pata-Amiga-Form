@@ -30,7 +30,6 @@ function direccion(valor: string): string {
  */
 export function motivoParaNoResponder(c: {
   from: string;
-  subject: string | null;
   encabezados: Record<string, string>;
   /** Nuestras direcciones (buzón compartido y EMAIL_FROM). */
   propias: string[];

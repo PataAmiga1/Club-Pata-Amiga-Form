@@ -13,7 +13,7 @@ import {
 
 const propias = ['Pata Amiga <contacto@pataamiga.mx>', 'Club Pata Amiga <onboarding@resend.dev>'];
 const motivo = (x) =>
-  motivoParaNoResponder({ from: 'Ana López <ana@gmail.com>', subject: 'Duda', encabezados: {}, propias, ...x });
+  motivoParaNoResponder({ from: 'Ana López <ana@gmail.com>', encabezados: {}, propias, ...x });
 
 test('un correo normal de una persona sí se contesta', () => {
   assert.equal(motivo({}), null);
@@ -51,10 +51,7 @@ test('nuestras propias direcciones: buzón, EMAIL_FROM y todo @pataamiga.mx', ()
 
 test('la confirmación de reenvío de Gmail se distingue: una persona debe leer el código', () => {
   assert.equal(
-    motivo({
-      from: 'Equipo de Gmail <forwarding-noreply@google.com>',
-      subject: '(#123456789) Confirmación de reenvío de Gmail: recibir correo de contacto@pataamiga.mx',
-    }),
+    motivo({ from: 'Equipo de Gmail <forwarding-noreply@google.com>' }),
     'confirmacion_reenvio',
   );
 });

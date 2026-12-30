@@ -52,6 +52,13 @@ export const AJUSTES_IA = [
     soloSuper: true,
   },
   {
+    key: "email_agent_mode",
+    label: "Respuestas de la IA por correo",
+    hint: "Borrador: la IA redacta y una persona revisa, edita y envía desde Conversaciones. Automático: la respuesta sale sola.",
+    default: "borrador",
+    soloSuper: true,
+  },
+  {
     key: "ia_guardia_user_id",
     label: "Persona de guardia para escalaciones",
     hint: "A quién se le asignan las conversaciones marcadas para atención humana.",

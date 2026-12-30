@@ -1,26 +1,32 @@
-import { NextResponse } from "next/server";
+import { after, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { reportError } from "@/lib/alerts";
+import { getResend } from "@/lib/resend";
 import {
-  guardarCorreoEntrante,
-  parsearReferencias,
-  type CorreoEntrante,
-} from "@/lib/channels/email";
+  correoDeResend,
+  leerCargaGenerica,
+  verificarFirmaResend,
+  type CorreoLeido,
+} from "@/lib/channels/correo-entrada";
+import { procesarCorreo } from "@/lib/channels/correo-procesar";
 
 /**
- * Entrada de correo a la bandeja.
+ * Entrada de correo a la bandeja. Dos caminos, cada uno con su llave:
  *
- * CONECTAR: el buzón de dominio del cliente (subdominio por decidir, p. ej.
- * hola@pataamiga.mx) apunta aquí su webhook de correo entrante. Se acepta la
- * forma de Resend y una forma genérica, porque el proveedor lo elige el cliente
- * y no queremos que esa decisión obligue a reescribir el enganche de hilos.
+ * 1. Resend (`email.received`): firma svix verificada con
+ *    `RESEND_WEBHOOK_SECRET`. El aviso solo trae metadatos; el correo completo
+ *    se pide a la API de recepción. Sin el secreto se rechaza, también en local.
+ * 2. Genérico: `EMAIL_WEBHOOK_SECRET` en `x-webhook-secret` (o `?secret=`), con
+ *    el correo completo en la carga. Sin la variable solo acepta llamadas
+ *    locales, para probar en desarrollo sin abrir un agujero.
  *
- * Autenticación: `EMAIL_WEBHOOK_SECRET` en el encabezado
- * `x-webhook-secret` (o `?secret=`). Sin la variable configurada la ruta solo
- * acepta llamadas locales, para poder probar en desarrollo sin abrir un agujero.
+ * CONECTAR: los pasos están en docs/portal-ventas/HANDOFF.md §3.5.
  */
 
-function autorizado(request: Request): boolean {
+// Lo que corre en after() (LLM + envío) cabe holgado en un minuto.
+export const maxDuration = 60;
+
+function autorizadoGenerico(request: Request): boolean {
   const secreto = process.env.EMAIL_WEBHOOK_SECRET;
   const url = new URL(request.url);
   if (secreto) {
@@ -33,87 +39,53 @@ function autorizado(request: Request): boolean {
   return url.hostname === "localhost" || url.hostname === "127.0.0.1";
 }
 
-/** Normaliza las formas que mandan los distintos proveedores. */
-function leerCarga(cuerpo: Record<string, unknown>): CorreoEntrante | null {
-  // Resend envuelve el correo en { type, data: {...} }
-  const datos = (
-    typeof cuerpo.data === "object" && cuerpo.data !== null ? cuerpo.data : cuerpo
-  ) as Record<string, unknown>;
-
-  const texto = (datos.text ??
-    datos.plain ??
-    datos.body ??
-    datos.html ??
-    "") as string;
-
-  const from = (datos.from ?? datos.sender ?? "") as string;
-  if (!from) return null;
-
-  const to = Array.isArray(datos.to)
-    ? (datos.to as string[])
-    : typeof datos.to === "string"
-      ? [datos.to]
-      : [];
-
-  // Los encabezados pueden venir sueltos o dentro de `headers`
-  const headers = (
-    typeof datos.headers === "object" && datos.headers !== null
-      ? datos.headers
-      : {}
-  ) as Record<string, string | string[]>;
-  const enc = (nombre: string) =>
-    (datos[nombre.toLowerCase().replace(/-/g, "_")] as string | undefined) ??
-    headers[nombre] ??
-    headers[nombre.toLowerCase()] ??
-    null;
-
-  const messageId = (enc("Message-ID") ?? enc("Message-Id") ?? null) as string | null;
-
-  return {
-    messageId: messageId ? String(messageId).trim() : null,
-    inReplyTo: (enc("In-Reply-To") as string | null)?.trim() ?? null,
-    references: parsearReferencias(enc("References")),
-    from,
-    to,
-    subject: (datos.subject as string | undefined) ?? null,
-    // Si solo vino HTML, se guarda una versión legible: la bandeja muestra texto.
-    texto: String(texto)
-      .replace(/<style[\s\S]*?<\/style>/gi, "")
-      .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/p>/gi, "\n")
-      .replace(/<[^>]+>/g, "")
-      .replace(/&nbsp;/g, " ")
-      .replace(/&amp;/g, "&")
-      .trim(),
-  };
-}
-
 export async function POST(request: Request) {
-  if (!autorizado(request))
-    return NextResponse.json({ error: "Sin permisos" }, { status: 401 });
+  // La firma se verifica sobre el cuerpo crudo, nunca sobre JSON re-armado.
+  const rawBody = await request.text();
+  let leido: CorreoLeido | null;
 
-  let cuerpo: Record<string, unknown>;
-  try {
-    cuerpo = await request.json();
-  } catch {
-    return NextResponse.json({ error: "Carga inválida" }, { status: 400 });
+  if (request.headers.has("svix-signature")) {
+    const evento = verificarFirmaResend(
+      rawBody,
+      request.headers,
+      process.env.RESEND_WEBHOOK_SECRET,
+    );
+    if (!evento) return NextResponse.json({ error: "Firma inválida" }, { status: 401 });
+    if (evento.type !== "email.received")
+      return NextResponse.json({ received: true, omitido: evento.type });
+
+    try {
+      const { data, error } = await getResend().emails.receiving.get(evento.data.email_id, {
+        html_format: "cid",
+      });
+      if (error || !data) throw new Error(error?.message ?? "Resend no devolvió el correo");
+      leido = correoDeResend(data);
+    } catch (err) {
+      // 500: Resend reintenta y el correo no se pierde.
+      await reportError("email-webhook", err, { emailId: evento.data.email_id });
+      return NextResponse.json({ error: "No se pudo leer el correo" }, { status: 500 });
+    }
+  } else {
+    if (!autorizadoGenerico(request))
+      return NextResponse.json({ error: "Sin permisos" }, { status: 401 });
+    try {
+      leido = leerCargaGenerica(JSON.parse(rawBody));
+    } catch {
+      return NextResponse.json({ error: "Carga inválida" }, { status: 400 });
+    }
   }
 
-  const correo = leerCarga(cuerpo);
-  if (!correo)
-    return NextResponse.json(
-      { error: "La carga no trae remitente" },
-      { status: 400 },
-    );
+  if (!leido?.correo.from)
+    return NextResponse.json({ error: "La carga no trae remitente" }, { status: 400 });
 
   try {
-    const admin = createAdminClient();
-    const res = await guardarCorreoEntrante(admin, correo);
+    const res = await procesarCorreo(createAdminClient(), leido);
     if (!res.ok)
       // Duplicado: el proveedor reintentó. Se responde 200 para que deje de
       // reintentar.
       return NextResponse.json({ received: true, omitido: res.motivo });
 
+    after(res.atender);
     return NextResponse.json({
       received: true,
       conversationId: res.hilo.conversationId,
@@ -121,7 +93,7 @@ export async function POST(request: Request) {
       nuevo: res.hilo.nuevo,
     });
   } catch (err) {
-    await reportError("email-webhook", err, { from: correo.from });
+    await reportError("email-webhook", err, { from: leido.correo.from });
     return NextResponse.json({ error: "No se pudo procesar" }, { status: 500 });
   }
 }

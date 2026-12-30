@@ -5,16 +5,16 @@ import { ensureOpportunity } from "@/lib/crm/opportunities";
 import { normalizeEmail, splitFullName } from "@/lib/crm/normalize";
 import { uno } from "@/lib/crm/embed";
 import { getResend, EMAIL_FROM } from "@/lib/resend";
+import { remitenteDeBandeja } from "@/lib/channels/correo-reglas";
 
 type Admin = ReturnType<typeof createAdminClient>;
 
 /**
  * Correo como canal de la bandeja.
  *
- * CONECTAR: el buzón de dominio (p. ej. hola@pataamiga.mx) apunta su webhook de
- * entrada a /api/canales/email/webhook. El proveedor y el subdominio los decide
- * el cliente (ver docs/portal-ventas/02-CONVERSACIONES.md, punto 11); mientras no
- * existan, todo esto funciona con cargas de prueba y la bandeja lo indica.
+ * CONECTAR: el buzón compartido (contacto@pataamiga.mx, Google Workspace)
+ * reenvía a una dirección de recepción de Resend y Resend avisa a
+ * /api/canales/email/webhook. Pasos en docs/portal-ventas/HANDOFF.md §3.5.
  */
 
 /** Dominio con el que firmamos nuestros Message-ID. */
@@ -95,6 +95,7 @@ const DIAS_ASUNTO = 30;
 export async function resolverHiloDeCorreo(
   admin: Admin,
   correo: CorreoEntrante,
+  { esPersona = true }: { esPersona?: boolean } = {},
 ): Promise<ResultadoHilo> {
   // 1. Cadena de encabezados
   const cadena = [
@@ -148,15 +149,20 @@ export async function resolverHiloDeCorreo(
 
   // 3. Hilo nuevo. Si la persona no existe en el CRM, se crea igual que un DM:
   //    un correo del cliente vale exactamente lo mismo que un mensaje de redes.
-  const { firstName, lastName } = splitFullName(nombreDe(correo.from));
-  const { contactId } = await resolveContact(admin, {
-    identities: { email: remitente },
-    firstName,
-    lastName,
-    source: "correo",
-    contactType: "lead",
-    actorLabel: "Correo entrante",
-  });
+  //    Un correo automático abre su hilo pero no es un prospecto: sin esto cada
+  //    boletín que llega al buzón ensuciaría el CRM y el pipeline.
+  let contactId: string | null = null;
+  if (esPersona) {
+    const { firstName, lastName } = splitFullName(nombreDe(correo.from));
+    ({ contactId } = await resolveContact(admin, {
+      identities: { email: remitente },
+      firstName,
+      lastName,
+      source: "correo",
+      contactType: "lead",
+      actorLabel: "Correo entrante",
+    }));
+  }
 
   const { data: creada, error } = await admin
     .from("channel_conversations")
@@ -175,12 +181,13 @@ export async function resolverHiloDeCorreo(
   if (error || !creada)
     throw new Error(`No se pudo abrir el hilo de correo: ${error?.message}`);
 
-  await ensureOpportunity(admin, {
-    contactId,
-    stageKey: "nuevo_prospecto",
-    source: "correo",
-    actorLabel: "Correo entrante",
-  });
+  if (contactId)
+    await ensureOpportunity(admin, {
+      contactId,
+      stageKey: "nuevo_prospecto",
+      source: "correo",
+      actorLabel: "Correo entrante",
+    });
 
   return {
     conversationId: creada.id,
@@ -197,7 +204,11 @@ export async function resolverHiloDeCorreo(
 export async function guardarCorreoEntrante(
   admin: Admin,
   correo: CorreoEntrante,
-): Promise<{ ok: true; hilo: ResultadoHilo } | { ok: false; motivo: string }> {
+  opciones: { esPersona?: boolean } = {},
+): Promise<
+  | { ok: true; hilo: ResultadoHilo; mensajeId: string }
+  | { ok: false; motivo: string }
+> {
   if (correo.messageId) {
     const { data: yaEsta } = await admin
       .from("channel_messages")
@@ -207,9 +218,9 @@ export async function guardarCorreoEntrante(
     if (yaEsta) return { ok: false, motivo: "duplicado" };
   }
 
-  const hilo = await resolverHiloDeCorreo(admin, correo);
+  const hilo = await resolverHiloDeCorreo(admin, correo, opciones);
 
-  const { error } = await admin.from("channel_messages").insert({
+  const { data: guardado, error } = await admin.from("channel_messages").insert({
     conversation_id: hilo.conversationId,
     direction: "in",
     sender: "contact",
@@ -219,10 +230,10 @@ export async function guardarCorreoEntrante(
     email_references: correo.references,
     from_address: direccionDe(correo.from),
     to_addresses: correo.to.map((t) => direccionDe(t)).filter((t): t is string => !!t),
-  });
-  if (error) {
-    if (error.code === "23505") return { ok: false, motivo: "duplicado" };
-    throw error;
+  }).select("id").single();
+  if (error || !guardado) {
+    if (error?.code === "23505") return { ok: false, motivo: "duplicado" };
+    throw error ?? new Error("No se pudo guardar el correo entrante");
   }
 
   // El asunto del hilo es el ORIGINAL y no se reemplaza con el de cada
@@ -255,7 +266,7 @@ export async function guardarCorreoEntrante(
       actorLabel: "Correo entrante",
     });
 
-  return { ok: true, hilo };
+  return { ok: true, hilo, mensajeId: guardado.id };
 }
 
 /**
@@ -298,8 +309,9 @@ export async function enviarCorreo(
   const asuntoRespuesta = /^\s*re\s*:/i.test(asunto) ? asunto : `Re: ${asunto}`;
 
   try {
-    await getResend().emails.send({
-      from: EMAIL_FROM,
+    // El SDK no lanza cuando Resend rechaza: lo devuelve en `error`.
+    const { error } = await getResend().emails.send({
+      from: remitenteDeBandeja(process.env.EMAIL_INBOX_FROM, EMAIL_FROM),
       to: [hilo.external_user_id],
       subject: asuntoRespuesta,
       text: input.texto,
@@ -309,6 +321,7 @@ export async function enviarCorreo(
         ...(referencias.length > 0 ? { References: referencias.join(" ") } : {}),
       },
     });
+    if (error) return { ok: false, error: error.message };
   } catch (err) {
     return {
       ok: false,
